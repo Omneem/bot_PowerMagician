@@ -10,7 +10,7 @@ export async function publishOrderEvent(env,tg,o,event){
  if(entry?.sent_at)return true;
  if(!id)return false;
  const chat=await tg("getChat",{chat_id:id});if(chat.type!=="channel"||chat.username||chat.active_usernames?.length)return false;
- const message=await tg("sendMessage",{chat_id:id,text:names[event]+"\n\n"+o.title+"\n"+o.stars+" ⭐\nЗаказ: "+o.id+"\n"+(event==="paid"?"Статус: ожидает выдачи":event==="delivered"?"Статус: выдача отмечена":"Статус: возврат подтверждён")});
+ const message=await tg("sendMessage",{chat_id:id,text:(o.title==="ТЕСТ — платёж 1 Star"?"🧪 ПРОВЕРКА (реальные Stars, не продажа курса)\n":"")+names[event]+"\n\n"+o.title+"\n"+o.stars+" ⭐\nЗаказ: "+o.id+"\n"+(event==="paid"?"Статус: ожидает выдачи":event==="delivered"?"Статус: выдача отмечена":"Статус: возврат подтверждён")});
  await env.ORDERS.prepare("UPDATE order_channel_events SET sent_at=CURRENT_TIMESTAMP,message_id=? WHERE order_id=? AND event=?").bind(message.message_id,o.id,event).run();
  return true;
  }catch{return false;}

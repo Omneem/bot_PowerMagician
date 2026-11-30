@@ -29,6 +29,13 @@ export function withContact(screen,key,env={}){
 }
 export function validOrder(order,query){return !!order&&order.user_id===String(query.from.id)&&query.currency==="XTR"&&Number(order.stars)===query.total_amount&&order.id===query.invoice_payload;}
 const admin=(env,id)=>String(id)===String(env.PAYMENT_ADMIN_CHAT_ID||"")&&/^\d+$/.test(String(id));
+export const TEST_PRODUCT_ID=0;
+export const TEST_TITLE="ТЕСТ — платёж 1 Star";
+export function allowedCheckout(env,o,q){
+ if(!validOrder(o,q))return false;
+ if(Number(o.product_id)===TEST_PRODUCT_ID)return env.STARS_ENABLED!=="true"&&!!env.ORDERS&&admin(env,q.from.id)&&Number(o.stars)===1&&o.title===TEST_TITLE;
+ return ready(env)&&Number(o.product_id)>0;
+}
 const idPattern=/^[0-9a-f-]{36}$/i;
 async function note(tg,chat,text,rows){return tg("sendMessage",{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{})});}
 async function order(env,id){if(!idPattern.test(id||""))return null;return env.ORDERS.prepare("SELECT * FROM orders WHERE id=?").bind(id).first();}
@@ -40,9 +47,9 @@ export async function handlePayment(update,env,tg,origin){
  if(q){
  let ok=false;
  try{
- if(ready(env)){
+ if(env.ORDERS){
  const o=await order(env,q.invoice_payload);
- if(validOrder(o,q)){
+ if(allowedCheckout(env,o,q)){
  if(o.status==="pending"){
  const r=await env.ORDERS.prepare("UPDATE orders SET status='checkout', checkout_id=? WHERE id=? AND status='pending'").bind(q.id,o.id).run();ok=r.meta.changes===1;
  }else if(o.status==="checkout"&&o.checkout_id===q.id)ok=true;
@@ -53,6 +60,20 @@ export async function handlePayment(update,env,tg,origin){
  return true;
  }
  const m=update.message;
+ if(m?.chat?.type==="private"&&m.text?.trim().split(/\s+/)[0].split("@")[0]==="/test_payment"){
+ if(!admin(env,m.from?.id)){await note(tg,m.chat.id,"Команда доступна только администратору.");return true;}
+ if(env.STARS_ENABLED==="true"||!env.ORDERS){await note(tg,m.chat.id,"Для теста требуется подключённая база и выключенные публичные продажи.");return true;}
+ try{
+ await env.ORDERS.prepare("SELECT COUNT(*) AS n FROM order_channel_events").first();
+ const existing=await env.ORDERS.prepare("SELECT id,status FROM orders WHERE user_id=? AND product_id=0 AND status IN ('checkout','paid') ORDER BY created_at DESC LIMIT 1").bind(String(m.from.id)).first();
+ if(existing){await note(tg,m.chat.id,"Уже есть тестовый заказ "+existing.id+" ("+existing.status+"). Проверьте /orders и историю Telegram; повторный платёж не выставлен.");return true;}
+ const pending=await env.ORDERS.prepare("SELECT id FROM orders WHERE user_id=? AND product_id=0 AND status='pending' ORDER BY created_at DESC LIMIT 1").bind(String(m.from.id)).first();
+ const id=pending?.id||crypto.randomUUID();
+ if(!pending)await env.ORDERS.prepare("INSERT INTO orders(id,user_id,product_id,title,stars,status) VALUES(?,?,?,?,?,'pending')").bind(id,String(m.from.id),TEST_PRODUCT_ID,TEST_TITLE,1).run();
+ await tg("sendInvoice",{chat_id:m.chat.id,title:TEST_TITLE,description:"Настоящее списание 1 Stars. Вы получите диагностическую квитанцию. Это не покупка курса. Возврат через админ-панель.",payload:id,provider_token:"",currency:"XTR",prices:[{label:"Диагностическая квитанция",amount:1}],start_parameter:"test_payment"});
+ }catch{await note(tg,m.chat.id,"Не удалось выставить тестовый счёт. Проверьте /payment_status. Не оплачивайте повторно, если звезда уже списана.");}
+ return true;
+ }
  if(m?.successful_payment){
  const p=m.successful_payment;
  if(!env.ORDERS)throw Error("Order storage unavailable");
@@ -65,8 +86,8 @@ export async function handlePayment(update,env,tg,origin){
  }else if(o.charge_id!==p.telegram_payment_charge_id)throw Error("Unexpected payment charge");
  const posted=await publishOrderEvent(env,tg,o,"paid");
  const saved=await order(env,o.id);
- if(!saved.customer_notified){await note(tg,m.chat.id,"✅ Оплата получена: "+o.title+"\n"+o.stars+" ⭐\nНомер заказа: "+o.id+"\nСохраните номер и напишите Яне для получения материалов.",[support(env,find(o.product_id)),[b("Поддержка","paysupport")]]);await env.ORDERS.prepare("UPDATE orders SET customer_notified=1 WHERE id=?").bind(o.id).run();}
- if(!saved.admin_notified&&env.PAYMENT_ADMIN_CHAT_ID){await note(tg,env.PAYMENT_ADMIN_CHAT_ID,"✅ Оплата PowerMagician\n"+o.title+" — "+o.stars+" ⭐\nЗаказ: "+o.id+"\nОткройте заказ в журнале и организуйте выдачу курса."+(posted?"":" Уведомление канала не подтверждено; проверьте канал и повтор."));await env.ORDERS.prepare("UPDATE orders SET admin_notified=1 WHERE id=?").bind(o.id).run();}
+ if(!saved.customer_notified){const test=Number(o.product_id)===TEST_PRODUCT_ID;await note(tg,m.chat.id,"✅ "+(test?"Диагностическая квитанция — реальный платёж принят":"Оплата получена: "+o.title)+"\n"+o.stars+" ⭐\nНомер заказа: "+o.id+"\n"+(test?"Курс не приобретён. Для возврата откройте /admin → Заказы.":"Сохраните номер и напишите Яне для получения материалов."),test?[[b("Открыть админ-панель","adm_home")]]:[support(env,find(o.product_id)),[b("Поддержка","paysupport")]]);await env.ORDERS.prepare("UPDATE orders SET customer_notified=1 WHERE id=?").bind(o.id).run();}
+ if(!saved.admin_notified&&env.PAYMENT_ADMIN_CHAT_ID){await note(tg,env.PAYMENT_ADMIN_CHAT_ID,"✅ Оплата PowerMagician\n"+o.title+" — "+o.stars+" ⭐\nЗаказ: "+o.id+"\n"+(Number(o.product_id)===TEST_PRODUCT_ID?"Тестовый платёж. Проверьте журнал и оформите возврат.":"Откройте заказ в журнале и организуйте выдачу курса.")+(posted?"":" Уведомление канала не подтверждено; проверьте канал и повтор."));await env.ORDERS.prepare("UPDATE orders SET admin_notified=1 WHERE id=?").bind(o.id).run();}
  return true;
  }
  if(m?.refunded_payment){
@@ -81,7 +102,7 @@ export async function handlePayment(update,env,tg,origin){
  const p=find(c.data.split("_")[1]);if(!p){await note(tg,c.message.chat.id,"Курс не найден.");return true;}
  const id=crypto.randomUUID();
  await env.ORDERS.prepare("INSERT INTO orders(id,user_id,product_id,title,stars,status) VALUES(?,?,?,?,?,'pending')").bind(id,String(c.from.id),p.id,p.title,p.stars).run();
- try{await tg("sendInvoice",{chat_id:c.message.chat.id,title:p.title,description:(p.lessons+" занятий. Получение курса согласовывается с организатором. Номер заказа будет выдан после оплаты."),payload:id,currency:"XTR",prices:[{label:p.title,amount:p.stars}],start_parameter:"course_"+p.id});}catch{await note(tg,c.message.chat.id,"Не удалось выставить счёт. Напишите Яне или попробуйте позже.",[support(env,p)]);}
+ try{await tg("sendInvoice",{chat_id:c.message.chat.id,title:p.title,description:(p.lessons+" занятий. Получение курса согласовывается с организатором. Номер заказа будет выдан после оплаты."),payload:id,provider_token:"",currency:"XTR",prices:[{label:p.title,amount:p.stars}],start_parameter:"course_"+p.id});}catch{await note(tg,c.message.chat.id,"Не удалось выставить счёт. Напишите Яне или попробуйте позже.",[support(env,p)]);}
  return true;
  }
  if(m?.chat?.type==="private"&&m.text?.split(/\s/)[0]==="/setup_payments"){

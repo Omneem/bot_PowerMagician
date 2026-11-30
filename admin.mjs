@@ -2,7 +2,7 @@ import {channelId,testChannel,publishOrderEvent,retryChannel} from "./order-chan
 import {ORDER_SCHEMA} from "./order-schema.mjs";
 export function isAdmin(env,id){return /^\d+$/.test(String(id))&&String(id)===String(env.PAYMENT_ADMIN_CHAT_ID||"");}
 const btn=(text,callback_data)=>({text,callback_data});
-const panel=[[btn("⭐ Баланс","adm_balance"),btn("📊 Операции Telegram","adm_transactions")],[btn("📋 Заказы","adm_orders"),btn("⚙️ Диагностика","adm_status")],[btn("🖼 Настроить профиль","adm_profile"),btn("🔧 Платёжный webhook","adm_setup")],[btn("📢 Тест канала","adm_channel"),btn("🗄 Подготовить базу","adm_init")],[btn("🔁 Повторить уведомления","adm_retry")]];
+const panel=[[btn("⭐ Баланс","adm_balance"),btn("📊 Операции Telegram","adm_transactions")],[btn("📋 Заказы","adm_orders"),btn("⚙️ Диагностика","adm_status")],[btn("🖼 Настроить профиль","adm_profile"),btn("🔧 Платёжный webhook","adm_setup")],[btn("📢 Тест канала","adm_channel"),btn("🗄 Подготовить базу","adm_init")],[btn("🔁 Повторить уведомления","adm_retry")],[btn("⭐ Тест оплаты — 1 Star","adm_testpay")]];
 const orderId=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 async function say(tg,chat,text,rows){return tg("sendMessage",{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{})});}
 async function status(env,tg,chat){
@@ -11,7 +11,7 @@ async function status(env,tg,chat){
  try{const x=await tg("getMyStarBalance",{});balance=String(x.amount)+" ⭐";}catch{}
  try{if(env.ORDERS){await env.ORDERS.prepare("SELECT COUNT(*) AS n FROM orders").first();await env.ORDERS.prepare("SELECT COUNT(*) AS n FROM order_delivery").first();await env.ORDERS.prepare("SELECT COUNT(*) AS n FROM order_channel_events").first();db="готов";}}catch{db="ошибка схемы";}
  try{const x=await tg("getChat",{chat_id:env.PAYMENT_ADMIN_CHAT_ID});adminChat=x.type==="private"?"личный чат":"не личный чат";}catch{}
- return say(tg,chat,"PowerMagician • диагностика\nВерсия 2.5\nАдминистратор: "+adminChat+"\nWebhook: "+webhook+"\nБаланс: "+balance+"\nЖурнал: "+db+"\nКанал заказов: "+(channelId(env)?"ID задан; проверьте тестом":"не настроен")+"\nФлаг Stars: "+(env.STARS_ENABLED==="true"?"включён":"выключен")+"\nРеальный запуск требует проверки всей цепочки и условий продаж.",panel);
+ return say(tg,chat,"PowerMagician • диагностика\nВерсия 2.6\nАдминистратор: "+adminChat+"\nWebhook: "+webhook+"\nБаланс: "+balance+"\nЖурнал: "+db+"\nКанал заказов: "+(channelId(env)?"ID задан; проверьте тестом":"не настроен")+"\nФлаг Stars: "+(env.STARS_ENABLED==="true"?"включён":"выключен")+"\nРеальный запуск требует проверки всей цепочки и условий продаж.",panel);
 }
 async function listOrders(env,tg,chat,who){
  if(!env.ORDERS)return say(tg,chat,"Журнал заказов пока не подключён."+(who?"":" Историю платежей можно посмотреть через «Операции Telegram»."),who?undefined:panel);
@@ -38,7 +38,7 @@ export async function handleAdmin(update,env,tg){
  if(chat?.type!=="private"||!isAdmin(env,actor?.id)){if(c)await tg("answerCallbackQuery",{callback_query_id:c.id,text:"Только для администратора",show_alert:true});else if(chat?.type==="private")await say(tg,chat.id,"Доступ закрыт. Администратор настраивается владельцем.");return true;}
  if(c)await tg("answerCallbackQuery",{callback_query_id:c.id});
  const chatId=chat.id;
- if(key==="adm_profile"||key==="adm_setup")return {command:key==="adm_profile"?"/setup_profile":"/setup_payments",chat,actor};
+ if(["adm_profile","adm_setup","adm_testpay"].includes(key))return {command:key==="adm_profile"?"/setup_profile":key==="adm_setup"?"/setup_payments":"/test_payment",chat,actor};
  try{
  if(key==="adm_home")await say(tg,chatId,"🔐 PowerMagician • администрирование\nПлатежи, заказы, оформление профиля. Доступ только владельцу.",panel);
  else if(key==="adm_status")await status(env,tg,chatId);

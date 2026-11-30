@@ -86,7 +86,7 @@ async function render(env,origin,chat,key,old){
 export default {async fetch(request,env){
  const url=new URL(request.url);
  if(url.pathname==="/health")return new Response("ok");
- if(url.pathname==="/version")return new Response("PowerMagician 2.5",{headers:{"Cache-Control":"no-store"}});
+ if(url.pathname==="/version")return new Response("PowerMagician 2.6",{headers:{"Cache-Control":"no-store"}});
  if(url.pathname!=="/telegram")return env.ASSETS.fetch(request);
  if(request.method!=="POST")return new Response("Method not allowed",{status:405});
  if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_WEBHOOK_SECRET)return new Response("Not configured",{status:503});
