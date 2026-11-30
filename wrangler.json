@@ -7,5 +7,12 @@
     "binding": "ASSETS",
     "run_worker_first": true
   },
-  "keep_vars": true
+  "keep_vars": true,
+  "d1_databases": [
+    {
+      "binding": "ORDERS",
+      "database_name": "powermagician-orders-test",
+      "database_id": "cf264a48-a5f0-436e-b1f7-52ec4a9f583d"
+    }
+  ]
 }
