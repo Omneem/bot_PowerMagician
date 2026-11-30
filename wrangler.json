@@ -1,5 +1,6 @@
+
 {
-  "name": "powermagician-bot",
+  "name": "bot-powermagician",
   "main": "worker.mjs",
   "compatibility_date": "2026-11-29",
   "assets": {
