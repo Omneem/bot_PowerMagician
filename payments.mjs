@@ -2,7 +2,7 @@ import {CATALOG} from "./catalog.mjs";
 const find=id=>CATALOG.find(p=>p.id===Number(id));
 const b=(text,callback_data)=>({text,callback_data});
 const u=(text,url)=>({text,url});
-export function username(env={}){const v=String(env.YANA_TELEGRAM_USERNAME||"").replace(/^@/,"").trim();return /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(v)?v:null;}
+export function username(env={}){const v=String(env.YANA_TELEGRAM_USERNAME||"msYanaAlexa").replace(/^@/,"").trim();return /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(v)?v:null;}
 export function direct(env,p){const name=username(env);if(!name)return null;return u("💬 Написать Яне", "https://t.me/"+name+(p?"?text="+encodeURIComponent("Здравствуйте! Вопрос о курсе «"+p.title+"»."):""));}
 export function ready(env={}){return env.STARS_ENABLED==="true"&&!!env.ORDERS&&!!username(env)&&/^\d+$/.test(String(env.PAYMENT_ADMIN_CHAT_ID||""));}
 const back=[b("⬅️ Каталог","shopcourses")],home=[b("🏠 Главное меню","start")];
@@ -20,7 +20,9 @@ export function paymentRoute(key,env={}){
 export function withContact(screen,key,env={}){
  const p=find(key.split("_")[1]),d=direct(env,p);if(!d)return screen;
  if(key==="plan"||key==="contacts"||key.startsWith("enroll_"))return {...screen,text:"Запись и консультация"+(p?" — «"+p.title+"»":"")+".\n\nНапишите Яне напрямую. Укажите курс, желаемые даты и вопрос.",rows:[[d],...screen.rows.filter(row=>!row.some(x=>x.url?.includes("?direct")))]};
- if(key.startsWith("product_")||key==="start"||key==="back_to_start"||key==="author"||key==="about"||key==="calendar")return {...screen,rows:[[d],...screen.rows]};
+ if(key.startsWith("product_"))return {...screen,rows:[...screen.rows.filter(row=>!row.some(x=>x.callback_data?.startsWith("enroll_"))).map(row=>row.map(x=>!ready(env)&&x.callback_data?.startsWith("purchase_")?{...x,text:"⭐ Цена и условия покупки"}:x)),[d]]};
+ if(key==="start"||key==="back_to_start")return {...screen,rows:[screen.rows[0],[d],...screen.rows.slice(1)]};
+ if(["author","about","calendar","ourlinks","format","results","faq","catalog","cards","books","statues"].includes(key)||key.startsWith("program_"))return {...screen,rows:[[d],...screen.rows]};
  return screen;
 }
 export function validOrder(order,query){return !!order&&order.user_id===String(query.from.id)&&query.currency==="XTR"&&Number(order.stars)===query.total_amount&&order.id===query.invoice_payload;}
@@ -81,6 +83,13 @@ export async function handlePayment(update,env,tg,origin){
  let db=false;try{await env.ORDERS.prepare("SELECT COUNT(*) AS n FROM orders").first();db=true;}catch{}
  await note(tg,m.chat.id,"Webhook обновлён без смены секретов.\nЖурнал заказов: "+(db?"готов":"не готов")+"\nКонтакт Яны: "+(username(env)?"готов":"не задан")+"\nПриём платежей: "+(ready(env)&&db?"включён":"выключен"));
  return true;
+ }
+ if(m?.chat?.type==="private"&&m.text?.split(/\s/)[0]==="/setup_profile"){
+ if(!admin(env,m.from.id)){await note(tg,m.chat.id,"Команда доступна администратору.");return true;}
+ const result=[];
+ for(const [method,params] of [["setMyName",{name:"PowerMagician"}],["setMyDescription",{description:"Курсы Яны Александровой: магия влияния, архетипы Таро, речь и присутствие. Программы, открытые видео, цены и консультации."}],["setMyShortDescription",{short_description:"Курсы PowerMagician • программы • видео • связь с Яной"}],["setMyCommands",{commands:[{command:"start",description:"Главное меню"},{command:"courses",description:"Курсы и цены"},{command:"programm",description:"Программы занятий"},{command:"contacts",description:"Написать Яне"},{command:"paysupport",description:"Поддержка покупок"},{command:"terms",description:"Условия покупки"}]}]]){try{await tg(method,params);result.push(method+": OK");}catch{result.push(method+": ошибка");}}
+ try{const img=await env.ASSETS.fetch(new Request(origin+"/0start.jpg"));if(!img.ok)throw Error("Avatar asset missing");const form=new FormData();form.append("photo",JSON.stringify({type:"static",photo:"attach://avatar"}));form.append("avatar",await img.blob(),"avatar.jpg");const res=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/setMyProfilePhoto",{method:"POST",body:form});if(!res.ok||!(await res.json()).ok)throw Error("Avatar update failed");result.push("Аватар: OK");}catch{result.push("Аватар: ошибка (можно установить через BotFather)");}
+ await note(tg,m.chat.id,result.join("\n"));return true;
  }
  if(m?.chat?.type==="private"&&m.text?.split(/\s/)[0]==="/orders"){
  if(!admin(env,m.from.id))return true;

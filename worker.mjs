@@ -1,5 +1,6 @@
 import {CATALOG,catalogRoute} from './catalog.mjs';
 import {paymentRoute,withContact,handlePayment} from "./payments.mjs";
+import {contentRoute} from "./site-content.mjs";
 const DATA = {
   "welcome": "✨ Добро пожаловать, странник ✨\n\nТы вошёл не потому, что знал путь.\nИ не потому, что искал ответ.\n\nТы здесь, потому что\nчто-то в тебе уже готово сдвинуться.\n\nЯ — Шут.\nТот, кто идёт первым,\nне имея гарантии,\nно сохраняя живость.\n\nЯ покажу тебе двери.\nЗаходить — решаешь ты.\n\nВыбери, с чего начать 👇",
   "power": "✨ *Полная программа курса «Магия Влияния»*\n\nЗдесь раскрывается структура курса,\nпрактики и логика воздействия.\n\n📄 PDF версия программы:\nhttps://disk.yandex.ru/i/hnSVidZCWdNeVg",
@@ -50,7 +51,7 @@ const PRODUCTS = [
 function legacyRoute(key,D,P){
  const b=(text,callback_data)=>({text,callback_data}),u=(text,url)=>({text,url}),home=[b("🏠 Главное меню","start")],sign=[b("📝 Запись","plan")],contact=[u("🌐 Сайт / контакты","https://powermagician.ru")],s=(text,rows=[],photo=null)=>({text,rows,photo});
  switch(key){
- case "start":case "back_to_start":return s(D.welcome,[[b("📝 Запись","plan"),b("📅 Расписание","calendar")],[b("📘 Программы","programm"),b("🎓 Презентация","presentation")],[b("🎥 Об авторе","author"),b("ℹ️ Магия Трансформации","info")],[b("🛍 Каталог курсов и цены","shopcourses")],[b("🔗 Каналы","ourlinks"),b("🃏 Колоды / книги / статуэтки","catalog")]],"0start.jpg");
+ case "start":case "back_to_start":return s(D.welcome,[[b("🛍 Курсы и цены","shopcourses")],[b("📚 Программы","programm"),b("✨ Формат обучения","format")],[b("🎥 Открытые видео","videos"),b("👤 Об авторе","author")],[b("📅 Расписание","calendar"),b("🔗 Каналы и сайт","ourlinks")],[b("🃏 Колоды / книги / статуэтки","catalog"),b("ℹ️ Покупки и поддержка","paysupport")]],"0start.jpg");
  case "courses":case "programm":return s("Выбери программу 👇",[[b("✨ Магия Влияния","magic_power")],[b("🜁 Магия Трансформации","magic_transform")],sign,home]);
  case "magic_power":return s(D.power,[[u("📄 PDF программы","https://disk.yandex.ru/i/hnSVidZCWdNeVg")],sign,home]);
  case "magic_transform":return s(D.transform,[[b("1. АнтиПовешенный","block_1")],[b("2. Вожделение","block_2")],[b("3. Колесо Фортуны","block_3")],[b("4. Отшельник","block_4")],sign,home]);
@@ -67,8 +68,8 @@ function legacyRoute(key,D,P){
  case "faq":return s("Выбери раздел:",[sign,[b("📅 Расписание","calendar"),b("🛍 Курсы и цены","shopcourses")],contact,home]);
  default:{const p=P.find(x=>x[1]===key);if(p)return s(p[0]+"\n\nИсторическая цена. Подтвердите стоимость и дату у организатора. Онлайн-оплата пока не подключена.",[sign,contact,[b("⬅️ Каталог","shopcourses")],home]);return s("Выбери раздел из главного меню.",[home]);}
  }}
-function route(key,D,P,env={}){return paymentRoute(key,env)||withContact(catalogRoute(key,D,CATALOG,(k,d)=>legacyRoute(k,d,P)),key,env);}
-function messageRoute(t){return (t||"").trim().split(/\s/)[0].replace(/^\//,"").split("@")[0]||"start";}
+function route(key,D,P,env={}){return paymentRoute(key,env)||withContact(contentRoute(key,CATALOG)||catalogRoute(key,D,CATALOG,(k,d)=>legacyRoute(k,d,P)),key,env);}
+function messageRoute(t){const parts=(t||"").trim().split(/\s+/),key=parts[0].replace(/^\//,"").split("@")[0];if(key==="start"&&/^course_\d+$/.test(parts[1]||""))return parts[1].replace("course_","product_");return key||"start";}
 
 export {route,messageRoute,DATA,PRODUCTS};
 async function tg(env,method,params){

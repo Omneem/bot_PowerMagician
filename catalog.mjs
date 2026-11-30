@@ -90,7 +90,7 @@ export function catalogRoute(key, D, C, fallback){
  const id=Number(key.split("_")[1]),p=C.find(x=>x.id===id);if(!p)return s("Продукт не найден.",[back,home]);
  if(key.startsWith("enroll_"))return contact(p);
  if(key.startsWith("purchase_"))return s("💳 "+p.title+"\n\nСтоимость: "+price(p)+".\n\nАвтоматическая оплата в боте пока не подключена. Уточните условия у организатора.",[[b("💬 Связаться с организатором","enroll_"+id)],back,home]);
- return s(p.title+"\n"+p.lessons+" "+(p.lessons===1?"занятие":p.lessons===4?"занятия":"занятий")+" · "+price(p)+"\n\n"+(p.priceNote?p.priceNote+"\n\n":"")+p.description,[[b("⭐ Купить за "+price(p),"purchase_"+id)],[b("📝 Запись / вопрос организатору","enroll_"+id)],...(id===10?[[b("📘 Программа по арканам","magic_transform")]]:id===1?[[u("📄 PDF программы","https://disk.yandex.ru/i/hnSVidZCWdNeVg")]]:[]),back,home]);
+ return s(p.title+"\n"+p.lessons+" "+(p.lessons===1?"занятие":p.lessons===4?"занятия":"занятий")+" · "+price(p)+"\n\n"+(p.priceNote?p.priceNote+"\n\n":"")+p.description,[[b("⭐ Купить за "+price(p),"purchase_"+id)],[b("📝 Запись / вопрос организатору","enroll_"+id)],...(id===1?[[b("📚 Все 26 занятий","program_all")]]:[3,8,9,10,11,4].includes(id)?[[b("📚 Программа занятий","program_"+id)]]:[]),back,home]);
  }
  return fallback(key,D);
 }
