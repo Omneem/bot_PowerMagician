@@ -13,3 +13,8 @@ CREATE TABLE IF NOT EXISTS orders (
  admin_notified INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS orders_status_paid ON orders(status,paid_at);
+
+CREATE TABLE IF NOT EXISTS order_delivery (
+ order_id TEXT PRIMARY KEY REFERENCES orders(id),
+ delivered_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
