@@ -1,5 +1,6 @@
 import {CATALOG} from "./catalog.mjs";
 import {handleAdmin} from "./admin.mjs";
+import {publishOrderEvent} from "./order-channel.mjs";
 const find=id=>CATALOG.find(p=>p.id===Number(id));
 const b=(text,callback_data)=>({text,callback_data});
 const u=(text,url)=>({text,url});
@@ -62,14 +63,16 @@ export async function handlePayment(update,env,tg,origin){
  const r=await env.ORDERS.prepare("UPDATE orders SET status='paid',charge_id=?,paid_at=CURRENT_TIMESTAMP WHERE id=? AND status='checkout'").bind(p.telegram_payment_charge_id,o.id).run();
  if(r.meta.changes!==1)throw Error("Payment state mismatch");
  }else if(o.charge_id!==p.telegram_payment_charge_id)throw Error("Unexpected payment charge");
+ const posted=await publishOrderEvent(env,tg,o,"paid");
  const saved=await order(env,o.id);
  if(!saved.customer_notified){await note(tg,m.chat.id,"✅ Оплата получена: "+o.title+"\n"+o.stars+" ⭐\nНомер заказа: "+o.id+"\nСохраните номер и напишите Яне для получения материалов.",[support(env,find(o.product_id)),[b("Поддержка","paysupport")]]);await env.ORDERS.prepare("UPDATE orders SET customer_notified=1 WHERE id=?").bind(o.id).run();}
- if(!saved.admin_notified&&env.PAYMENT_ADMIN_CHAT_ID){await note(tg,env.PAYMENT_ADMIN_CHAT_ID,"✅ Оплата PowerMagician\n"+o.title+" — "+o.stars+" ⭐\nЗаказ: "+o.id+"\nОткройте заказ в журнале и организуйте выдачу курса.");await env.ORDERS.prepare("UPDATE orders SET admin_notified=1 WHERE id=?").bind(o.id).run();}
+ if(!saved.admin_notified&&env.PAYMENT_ADMIN_CHAT_ID){await note(tg,env.PAYMENT_ADMIN_CHAT_ID,"✅ Оплата PowerMagician\n"+o.title+" — "+o.stars+" ⭐\nЗаказ: "+o.id+"\nОткройте заказ в журнале и организуйте выдачу курса."+(posted?"":" Уведомление канала не подтверждено; проверьте канал и повтор."));await env.ORDERS.prepare("UPDATE orders SET admin_notified=1 WHERE id=?").bind(o.id).run();}
  return true;
  }
  if(m?.refunded_payment){
  const p=m.refunded_payment;if(!env.ORDERS)throw Error("Order storage unavailable");
- await env.ORDERS.prepare("UPDATE orders SET status='refunded' WHERE charge_id=?").bind(p.telegram_payment_charge_id).run();return true;
+ const o=await env.ORDERS.prepare("SELECT id,title,stars,status FROM orders WHERE charge_id=?").bind(p.telegram_payment_charge_id).first();
+ await env.ORDERS.prepare("UPDATE orders SET status='refunded' WHERE charge_id=?").bind(p.telegram_payment_charge_id).run();if(o)await publishOrderEvent(env,tg,o,"refunded");return true;
  }
  const c=update.callback_query;
  if(c?.data?.startsWith("invoice_")){

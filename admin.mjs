@@ -1,15 +1,17 @@
+import {channelId,testChannel,publishOrderEvent,retryChannel} from "./order-channel.mjs";
+import {ORDER_SCHEMA} from "./order-schema.mjs";
 export function isAdmin(env,id){return /^\d+$/.test(String(id))&&String(id)===String(env.PAYMENT_ADMIN_CHAT_ID||"");}
 const btn=(text,callback_data)=>({text,callback_data});
-const panel=[[btn("⭐ Баланс","adm_balance"),btn("📊 Операции Telegram","adm_transactions")],[btn("📋 Заказы","adm_orders"),btn("⚙️ Диагностика","adm_status")],[btn("🖼 Настроить профиль","adm_profile"),btn("🔧 Платёжный webhook","adm_setup")]];
+const panel=[[btn("⭐ Баланс","adm_balance"),btn("📊 Операции Telegram","adm_transactions")],[btn("📋 Заказы","adm_orders"),btn("⚙️ Диагностика","adm_status")],[btn("🖼 Настроить профиль","adm_profile"),btn("🔧 Платёжный webhook","adm_setup")],[btn("📢 Тест канала","adm_channel"),btn("🗄 Подготовить базу","adm_init")],[btn("🔁 Повторить уведомления","adm_retry")]];
 const orderId=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 async function say(tg,chat,text,rows){return tg("sendMessage",{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{})});}
 async function status(env,tg,chat){
  let webhook="не удалось проверить",balance="не удалось проверить",db="не подключён",adminChat="не проверен";
  try{const x=await tg("getWebhookInfo",{});webhook="очередь "+x.pending_update_count+"; pre_checkout_query: "+(x.allowed_updates?.includes("pre_checkout_query")?"да":"нет");}catch{}
  try{const x=await tg("getMyStarBalance",{});balance=String(x.amount)+" ⭐";}catch{}
- try{if(env.ORDERS){await env.ORDERS.prepare("SELECT COUNT(*) AS n FROM orders").first();await env.ORDERS.prepare("SELECT COUNT(*) AS n FROM order_delivery").first();db="готов";}}catch{db="ошибка схемы";}
+ try{if(env.ORDERS){await env.ORDERS.prepare("SELECT COUNT(*) AS n FROM orders").first();await env.ORDERS.prepare("SELECT COUNT(*) AS n FROM order_delivery").first();await env.ORDERS.prepare("SELECT COUNT(*) AS n FROM order_channel_events").first();db="готов";}}catch{db="ошибка схемы";}
  try{const x=await tg("getChat",{chat_id:env.PAYMENT_ADMIN_CHAT_ID});adminChat=x.type==="private"?"личный чат":"не личный чат";}catch{}
- return say(tg,chat,"PowerMagician • диагностика\nВерсия 2.4\nАдминистратор: "+adminChat+"\nWebhook: "+webhook+"\nБаланс: "+balance+"\nЖурнал: "+db+"\nФлаг Stars: "+(env.STARS_ENABLED==="true"?"включён":"выключен")+"\nРеальный запуск требует проверки всей цепочки и условий продаж.",panel);
+ return say(tg,chat,"PowerMagician • диагностика\nВерсия 2.5\nАдминистратор: "+adminChat+"\nWebhook: "+webhook+"\nБаланс: "+balance+"\nЖурнал: "+db+"\nКанал заказов: "+(channelId(env)?"ID задан; проверьте тестом":"не настроен")+"\nФлаг Stars: "+(env.STARS_ENABLED==="true"?"включён":"выключен")+"\nРеальный запуск требует проверки всей цепочки и условий продаж.",panel);
 }
 async function listOrders(env,tg,chat,who){
  if(!env.ORDERS)return say(tg,chat,"Журнал заказов пока не подключён."+(who?"":" Историю платежей можно посмотреть через «Операции Telegram»."),who?undefined:panel);
@@ -30,7 +32,7 @@ export async function handleAdmin(update,env,tg){
  const cmd=m?.text?.trim().split(/\s+/)[0].split("@")[0];
  if(m?.chat?.type==="private"&&cmd==="/myorders"){await listOrders(env,tg,m.chat.id,m.from.id);return true;}
  if(m?.chat?.type==="private"&&cmd==="/whoami"){await say(tg,m.chat.id,"Ваш Telegram ID: "+m.from.id+". Передавайте его только тому, кому доверяете настройку администрирования.");return true;}
- const key=c?.data?.startsWith("adm_")?c.data:({"/admin":"adm_home","/balance":"adm_balance","/transactions":"adm_transactions","/orders":"adm_orders","/payment_status":"adm_status"})[cmd];
+ const key=c?.data?.startsWith("adm_")?c.data:({"/admin":"adm_home","/balance":"adm_balance","/transactions":"adm_transactions","/orders":"adm_orders","/payment_status":"adm_status","/test_channel":"adm_channel","/init_orders":"adm_init","/retry_channel":"adm_retry"})[cmd];
  if(!key)return false;
  const chat=c?.message?.chat||m?.chat,actor=c?.from||m?.from;
  if(chat?.type!=="private"||!isAdmin(env,actor?.id)){if(c)await tg("answerCallbackQuery",{callback_query_id:c.id,text:"Только для администратора",show_alert:true});else if(chat?.type==="private")await say(tg,chat.id,"Доступ закрыт. Администратор настраивается владельцем.");return true;}
@@ -43,10 +45,13 @@ export async function handleAdmin(update,env,tg){
  else if(key==="adm_balance"){const x=await tg("getMyStarBalance",{});await say(tg,chatId,"Баланс бота: "+x.amount+" ⭐\nЭто баланс Stars, а не гарантированная сумма к немедленному выводу.",panel);}
  else if(key==="adm_transactions"){const x=await tg("getStarTransactions",{offset:0,limit:10});const rows=x.transactions||[];await say(tg,chatId,rows.length?rows.map(t=>new Date(t.date*1000).toISOString().slice(0,16).replace("T"," ")+" UTC · "+(t.amount>0?"+":"")+t.amount+" ⭐"+(t.source?.transaction_type?" · "+t.source.transaction_type:"")+(t.receiver?.transaction_type?" · "+t.receiver.transaction_type:"")).join("\n"):"Операций пока нет.",panel);}
  else if(key==="adm_orders")await listOrders(env,tg,chatId);
+ else if(key==="adm_channel"){await testChannel(env,tg);await say(tg,chatId,"✅ Тестовое сообщение отправлено в закрытый канал заказов.",panel);}
+ else if(key==="adm_init"){if(!env.ORDERS)throw Error("Missing database");await env.ORDERS.batch(ORDER_SCHEMA.map(s=>env.ORDERS.prepare(s)));await say(tg,chatId,"✅ Таблицы подготовлены. Существующие записи не удалены. Реальная оплата не включена этой командой.",panel);}
+ else if(key==="adm_retry"){const r=await retryChannel(env,tg);await say(tg,chatId,"Уведомления: отправлено "+r.sent+" из "+r.total+". При сбое после отправки возможен повтор; сверяйте номер заказа.",panel);}
  else {
  const [action,id]=key.split(":");if(!env.ORDERS||!orderId.test(id||"")){await say(tg,chatId,"Журнал не подключён или номер заказа некорректен.");return true;}
  if(action==="adm_order")await details(env,tg,chatId,id);
- else if(action==="adm_deliver"){const o=await env.ORDERS.prepare("SELECT status FROM orders WHERE id=?").bind(id).first();if(o?.status!=="paid")throw Error("Not paid");await env.ORDERS.prepare("INSERT OR IGNORE INTO order_delivery(order_id) VALUES(?)").bind(id).run();await say(tg,chatId,"Выдача отмечена в журнале. Это не отправка материалов.",[[btn("Заказ","adm_order:"+id)]]);}
+ else if(action==="adm_deliver"){const o=await env.ORDERS.prepare("SELECT id,title,stars,status FROM orders WHERE id=?").bind(id).first();if(o?.status!=="paid")throw Error("Not paid");await env.ORDERS.prepare("INSERT OR IGNORE INTO order_delivery(order_id) VALUES(?)").bind(id).run();const posted=await publishOrderEvent(env,tg,o,"delivered");await say(tg,chatId,"Выдача отмечена в журнале. Это не отправка материалов."+(posted?"":" Уведомление канала не подтверждено; проверьте канал и повтор."),[[btn("Заказ","adm_order:"+id)]]);}
  else if(action==="adm_refund"){const o=await env.ORDERS.prepare("SELECT * FROM orders WHERE id=?").bind(id).first();if(o?.status!=="paid"||!o.charge_id)throw Error("Not refundable");await say(tg,chatId,"Подтвердите полный возврат "+o.stars+" ⭐\n"+o.title+"\nЗаказ "+id+"\nВозврат спишет Stars с баланса бота.",[[btn("Подтвердить полный возврат","adm_confirm:"+id)],[btn("Отмена","adm_order:"+id)]]);}
  else if(action==="adm_confirm"){
  const o=await env.ORDERS.prepare("SELECT * FROM orders WHERE id=?").bind(id).first();
@@ -55,7 +60,7 @@ export async function handleAdmin(update,env,tg){
  const result=await tg("refundStarPayment",{user_id:Number(o.user_id),telegram_payment_charge_id:o.charge_id});
  if(result!==true)throw Error("Refund not confirmed");
  await env.ORDERS.prepare("UPDATE orders SET status='refunded' WHERE id=? AND status='paid'").bind(id).run();
- await say(tg,chatId,"Telegram подтвердил возврат "+o.stars+" ⭐.",[[btn("Заказ","adm_order:"+id)]]);
+ const posted=await publishOrderEvent(env,tg,o,"refunded");await say(tg,chatId,"Telegram подтвердил возврат "+o.stars+" ⭐."+(posted?"":" Уведомление канала не подтверждено; проверьте канал и повтор."),[[btn("Заказ","adm_order:"+id)]]);
  }else await say(tg,chatId,"Неизвестная команда.",panel);
  }
  }catch{await say(tg,chatId,"Операцию не удалось подтвердить. Проверьте диагностику и историю Telegram; не повторяйте возврат вслепую.",panel);}

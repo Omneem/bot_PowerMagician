@@ -18,3 +18,12 @@ CREATE TABLE IF NOT EXISTS order_delivery (
  order_id TEXT PRIMARY KEY REFERENCES orders(id),
  delivered_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS order_channel_events (
+ order_id TEXT NOT NULL REFERENCES orders(id),
+ event TEXT NOT NULL CHECK(event IN ('paid','delivered','refunded')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ sent_at TEXT,
+ message_id INTEGER,
+ PRIMARY KEY(order_id,event)
+);
