@@ -1,4 +1,5 @@
 import {CATALOG,catalogRoute} from './catalog.mjs';
+import {paymentRoute,withContact,handlePayment} from "./payments.mjs";
 const DATA = {
   "welcome": "✨ Добро пожаловать, странник ✨\n\nТы вошёл не потому, что знал путь.\nИ не потому, что искал ответ.\n\nТы здесь, потому что\nчто-то в тебе уже готово сдвинуться.\n\nЯ — Шут.\nТот, кто идёт первым,\nне имея гарантии,\nно сохраняя живость.\n\nЯ покажу тебе двери.\nЗаходить — решаешь ты.\n\nВыбери, с чего начать 👇",
   "power": "✨ *Полная программа курса «Магия Влияния»*\n\nЗдесь раскрывается структура курса,\nпрактики и логика воздействия.\n\n📄 PDF версия программы:\nhttps://disk.yandex.ru/i/hnSVidZCWdNeVg",
@@ -66,7 +67,7 @@ function legacyRoute(key,D,P){
  case "faq":return s("Выбери раздел:",[sign,[b("📅 Расписание","calendar"),b("🛍 Курсы и цены","shopcourses")],contact,home]);
  default:{const p=P.find(x=>x[1]===key);if(p)return s(p[0]+"\n\nИсторическая цена. Подтвердите стоимость и дату у организатора. Онлайн-оплата пока не подключена.",[sign,contact,[b("⬅️ Каталог","shopcourses")],home]);return s("Выбери раздел из главного меню.",[home]);}
  }}
-function route(key,D,P){return catalogRoute(key,D,CATALOG,(k,d)=>legacyRoute(k,d,P));}
+function route(key,D,P,env={}){return paymentRoute(key,env)||withContact(catalogRoute(key,D,CATALOG,(k,d)=>legacyRoute(k,d,P)),key,env);}
 function messageRoute(t){return (t||"").trim().split(/\s/)[0].replace(/^\//,"").split("@")[0]||"start";}
 
 export {route,messageRoute,DATA,PRODUCTS};
@@ -76,7 +77,7 @@ async function tg(env,method,params){
 }
 function equal(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length||!b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;}
 async function render(env,origin,chat,key,old){
- const s=route(key,DATA,PRODUCTS),text=s.text.replace(/\*/g,""),reply_markup={inline_keyboard:s.rows};
+ const s=route(key,DATA,PRODUCTS,env),text=s.text.replace(/\*/g,""),reply_markup={inline_keyboard:s.rows};
  if(old?.message_id&&!old.photo&&!s.photo){try{await tg(env,"editMessageText",{chat_id:chat,message_id:old.message_id,text,reply_markup});return;}catch{}}
  if(s.photo){const photo=origin+"/"+encodeURIComponent(s.photo);if(text.length<=1024){try{await tg(env,"sendPhoto",{chat_id:chat,photo,caption:text,reply_markup});return;}catch{}}else{try{await tg(env,"sendPhoto",{chat_id:chat,photo});}catch{}}}
  await tg(env,"sendMessage",{chat_id:chat,text,reply_markup});
@@ -89,7 +90,7 @@ export default {async fetch(request,env){
  if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_WEBHOOK_SECRET)return new Response("Not configured",{status:503});
  if(!equal(request.headers.get("X-Telegram-Bot-Api-Secret-Token"),env.TELEGRAM_WEBHOOK_SECRET))return new Response("Forbidden",{status:403});
  let update;try{update=await request.json();}catch{return new Response("Bad request",{status:400});}
- try{if(update.callback_query){const c=update.callback_query;if(c.message?.chat?.type!=="private")return new Response("ok");try{await tg(env,"answerCallbackQuery",{callback_query_id:c.id});}catch{}await render(env,url.origin,c.message.chat.id,c.data,c.message);}
+ try{if(await handlePayment(update,env,(method,params)=>tg(env,method,params),url.origin))return new Response("ok");if(update.callback_query){const c=update.callback_query;if(c.message?.chat?.type!=="private")return new Response("ok");try{await tg(env,"answerCallbackQuery",{callback_query_id:c.id});}catch{}await render(env,url.origin,c.message.chat.id,c.data,c.message);}
  else if(update.message?.chat?.type==="private"&&typeof update.message.text==="string"){await render(env,url.origin,update.message.chat.id,messageRoute(update.message.text));}
  return new Response("ok");}catch{return new Response("Temporary failure",{status:502});}
 }};
