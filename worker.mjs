@@ -49,7 +49,7 @@ const PRODUCTS = [
   ]
 ];
 function legacyRoute(key,D,P){
- const b=(text,callback_data)=>({text,callback_data}),u=(text,url)=>({text,url}),home=[b("🏠 Главное меню","start")],sign=[b("📝 Запись","plan")],contact=[u("🌐 Сайт / контакты","https://powermagician.ru")],s=(text,rows=[],photo=null)=>({text,rows,photo});
+ const b=(text,callback_data)=>({text,callback_data}),u=(text,url)=>({text,url}),home=[b("🏠 Главное меню","start")],sign=[b("📝 Запись","plan")],contact=[b("🌐 Сайт / контакты","ourlinks")],s=(text,rows=[],photo=null)=>({text,rows,photo});
  switch(key){
  case "start":case "back_to_start":return s(D.welcome,[[b("🛍 Курсы и цены","shopcourses")],[b("📚 Программы","programm"),b("✨ Формат обучения","format")],[b("🎥 Открытые видео","videos"),b("👤 Об авторе","author")],[b("📅 Расписание","calendar"),b("🔗 Каналы и сайт","ourlinks")],[b("🃏 Колоды / книги / статуэтки","catalog"),b("ℹ️ Покупки и поддержка","paysupport")]],"0start.jpg");
  case "courses":case "programm":return s("Выбери программу 👇",[[b("✨ Магия Влияния","magic_power")],[b("🜁 Магия Трансформации","magic_transform")],sign,home]);
@@ -86,7 +86,7 @@ async function render(env,origin,chat,key,old){
 export default {async fetch(request,env){
  const url=new URL(request.url);
  if(url.pathname==="/health")return new Response("ok");
- if(url.pathname==="/version")return new Response("PowerMagician 2.6",{headers:{"Cache-Control":"no-store"}});
+ if(url.pathname==="/version")return new Response("PowerMagician 2.6.1",{headers:{"Cache-Control":"no-store"}});
  if(url.pathname!=="/telegram")return env.ASSETS.fetch(request);
  if(request.method!=="POST")return new Response("Method not allowed",{status:405});
  if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_WEBHOOK_SECRET)return new Response("Not configured",{status:503});
